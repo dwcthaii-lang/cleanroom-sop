@@ -178,16 +178,18 @@ def test_backup_keys_settings(client):
 
 def test_schema_accepts_sloppy_model_output():
     from app.schema import normalize
-    raw = {"general": {"purpose": "To align the mask", "summary": "Quy trình căn chỉnh",
+    raw = {"general": {"model": {"en": "JSR Nano Litho", "vi": "JSR Nano Litho"}, "purpose": "To align the mask", "summary": "Quy trình căn chỉnh",
                        "safety": {"ppe": ["Gloves"], "prerequisites": "Check power",
                                   "mandatory_warnings": ["Beware of red gauges"]}},
            "sections": [{"title": "Align", "steps": [
                {"action": "Press LOAD", "notes": {"warning": {"en": "Announce", "vi": ""}},
                 "checks": {"screen_text": [{"en": "READY"}], "parameters": {"name": "vac", "value": 5}}},
-               {"action": {"en": "x", "vi": "y"}, "notes": {"warning": {"en": "", "vi": ""}}, "keyframes": "k1"}]}],
+               {"action": {"en": "x", "vi": "y"}, "notes": {"warning": {"en": "", "vi": ""}}, "keyframes": "k1",
+                "t_start": "12.5s", "confidence": "high", "checks": "READY lit", "evidence": "heard"}]}, "stray"],
            "open_questions": "what?"}
     o = normalize(raw)
     g = o["general"]
+    assert g["model"] == "JSR Nano Litho"
     assert g["purpose"] == {"en": "To align the mask", "vi": ""}
     assert g["summary"]["vi"] == "Quy trình căn chỉnh"
     assert g["safety"]["prerequisites"][0]["en"] == "Check power"
@@ -196,6 +198,8 @@ def test_schema_accepts_sloppy_model_output():
     assert s0["notes"] == [{"type": "warning", "en": "Announce", "vi": ""}]
     assert s0["checks"]["screen_text"] == ["READY"] and s0["checks"]["parameters"][0]["value"] == "5"
     assert s1["notes"] == [] and s1["keyframes"] == ["k1"]
+    assert s1["t_start"] == 12.5 and s1["confidence"] == 0.0
+    assert s1["checks"]["screen_text"] == ["READY lit"] and s1["evidence"]["action"] == "heard"
     assert o["open_questions"] == [{"en": "what?", "vi": ""}]
 
 

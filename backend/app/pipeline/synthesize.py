@@ -29,12 +29,18 @@ def synthesize(provider, video: dict, transcript: dict, observations: list[dict]
         raw = {"sections": [{"kind": "operation", "steps": raw}]}
     valid_ids = {k["id"] for k in keyframes}
     times = sorted((k["t"], k["id"]) for k in keyframes)
-    for sec in raw.get("sections", []) or []:
-        for st in sec.get("steps", []) or []:
+    secs = raw.get("sections") or []
+    for sec in (secs if isinstance(secs, list) else [secs]):
+        if not isinstance(sec, dict):
+            continue
+        steps = sec.get("steps") or []
+        for st in (steps if isinstance(steps, list) else [steps]):
+            if not isinstance(st, dict):
+                continue
             kf = st.get("keyframes") or []
             ids = [i for i in ([kf] if isinstance(kf, str) else kf) if isinstance(i, str) and i in valid_ids]
             if not ids and times:  # fall back to the keyframe nearest to the step start
-                t = float(st.get("t_start") or 0)
+                t = schema._to_num(st.get("t_start")) or 0.0
                 ids = [min(times, key=lambda x: abs(x[0] - t))[1]]
             st["keyframes"] = ids[:3]
     raw["glossary"] = glossary

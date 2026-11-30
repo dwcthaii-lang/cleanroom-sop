@@ -1,7 +1,7 @@
 """SOP JSON schema (pydantic). Lenient on input so imperfect model output still validates."""
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import ClassVar, Literal, Optional
 
 import re
 
@@ -39,12 +39,48 @@ def _as_list(v):
     return [v]
 
 
+def _to_str(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, dict):
+        vals = [str(x) for x in (v.get("en"), v.get("vi")) if x] or [str(x) for x in v.values() if x]
+        # {"en": "JSR Nano", "vi": "JSR Nano"} -> "JSR Nano"
+        return " / ".join(dict.fromkeys(vals))
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_to_str(x) for x in v if x)
+    return str(v)
+
+
+def _to_num(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        m = re.search(r"-?\d+(?:\.\d+)?", v)
+        return float(m.group()) if m else None
+    return None
+
+
 class _M(BaseModel):
     model_config = ConfigDict(extra="ignore")
+
+    # where a bare string goes when the model sends one instead of an object (None = handled by subclass/ignored)
+    _text_field: ClassVar[Optional[str]] = None
 
     @model_validator(mode="before")
     @classmethod
     def _lenient(cls, data):
+        if cls in (Bi, Note):
+            pass
+        elif data is None:
+            return {}
+        elif isinstance(data, (str, int, float)) and not isinstance(data, bool):
+            data = {cls._text_field: data} if cls._text_field else {}
+        elif not isinstance(data, dict) and not isinstance(data, BaseModel):
+            return {}
         if isinstance(data, dict):
             data = dict(data)
             for name, f in cls.model_fields.items():
@@ -59,6 +95,15 @@ class _M(BaseModel):
                         items = [x for x in items if isinstance(x, (int, float)) or
                                  (isinstance(x, str) and re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", x))]
                     data[name] = items
+                elif name in data and ann in ("<class 'str'>",):
+                    data[name] = _to_str(data[name])
+                elif name in data and ann in ("<class 'float'>", "<class 'int'>", "typing.Optional[float]",
+                                              "Optional[float]", "float | None"):
+                    num = _to_num(data[name])
+                    if num is None:
+                        data.pop(name)
+                    else:
+                        data[name] = int(num) if ann == "<class 'int'>" else num
         return data
 
 
@@ -82,11 +127,13 @@ class Bi(_M):
 
 
 class Source(_M):
+    _text_field: ClassVar[Optional[str]] = "url"
     title: str = ""
     url: str = ""
 
 
 class Parameter(_M):
+    _text_field: ClassVar[Optional[str]] = "name"
     name: str = ""
     value: str = ""
     unit: str = ""
@@ -98,12 +145,14 @@ class Parameter(_M):
 
 
 class Indicator(_M):
+    _text_field: ClassVar[Optional[str]] = "name"
     name: str = ""
     color: str = ""
     state: str = ""  # on | off | blinking | unknown
 
 
 class Checks(_M):
+    _text_field: ClassVar[Optional[str]] = "screen_text"
     screen_text: list[str] = Field(default_factory=list)
     parameters: list[Parameter] = Field(default_factory=list)
     indicators: list[Indicator] = Field(default_factory=list)
@@ -133,12 +182,14 @@ class Note(_M):
 
 
 class Evidence(_M):
+    _text_field: ClassVar[Optional[str]] = "action"
     speech: str = ""
     screen: str = ""
     action: str = ""
 
 
 class Step(_M):
+    _text_field: ClassVar[Optional[str]] = "action"
     no: int = 0
     t_start: float = 0
     t_end: Optional[float] = None
@@ -152,6 +203,7 @@ class Step(_M):
 
 
 class Section(_M):
+    _text_field: ClassVar[Optional[str]] = "title"
     kind: str = "operation"  # preparation | operation | shutdown | standby | troubleshooting
     title: Bi = Field(default_factory=Bi)
     steps: list[Step] = Field(default_factory=list)
@@ -172,6 +224,7 @@ class General(_M):
 
 
 class GlossaryEntry(_M):
+    _text_field: ClassVar[Optional[str]] = "term"
     term: str = ""
     heard_as: str = ""
     category: str = "process"  # button | parameter | error_code | equipment | process | indicator | material
