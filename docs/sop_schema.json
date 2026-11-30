@@ -1,0 +1,406 @@
+{
+ "$defs": {
+  "Bi": {
+   "properties": {
+    "en": {
+     "default": "",
+     "title": "En",
+     "type": "string"
+    },
+    "vi": {
+     "default": "",
+     "title": "Vi",
+     "type": "string"
+    }
+   },
+   "title": "Bi",
+   "type": "object"
+  },
+  "Checks": {
+   "properties": {
+    "screen_text": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Screen Text",
+     "type": "array"
+    },
+    "parameters": {
+     "items": {
+      "$ref": "#/$defs/Parameter"
+     },
+     "title": "Parameters",
+     "type": "array"
+    },
+    "indicators": {
+     "items": {
+      "$ref": "#/$defs/Indicator"
+     },
+     "title": "Indicators",
+     "type": "array"
+    }
+   },
+   "title": "Checks",
+   "type": "object"
+  },
+  "Evidence": {
+   "properties": {
+    "speech": {
+     "default": "",
+     "title": "Speech",
+     "type": "string"
+    },
+    "screen": {
+     "default": "",
+     "title": "Screen",
+     "type": "string"
+    },
+    "action": {
+     "default": "",
+     "title": "Action",
+     "type": "string"
+    }
+   },
+   "title": "Evidence",
+   "type": "object"
+  },
+  "General": {
+   "properties": {
+    "equipment": {
+     "$ref": "#/$defs/Bi"
+    },
+    "model": {
+     "default": "",
+     "title": "Model",
+     "type": "string"
+    },
+    "purpose": {
+     "$ref": "#/$defs/Bi"
+    },
+    "summary": {
+     "$ref": "#/$defs/Bi"
+    },
+    "safety": {
+     "$ref": "#/$defs/Safety"
+    }
+   },
+   "title": "General",
+   "type": "object"
+  },
+  "GlossaryEntry": {
+   "properties": {
+    "term": {
+     "default": "",
+     "title": "Term",
+     "type": "string"
+    },
+    "heard_as": {
+     "default": "",
+     "title": "Heard As",
+     "type": "string"
+    },
+    "category": {
+     "default": "process",
+     "title": "Category",
+     "type": "string"
+    },
+    "vi": {
+     "default": "",
+     "title": "Vi",
+     "type": "string"
+    },
+    "explain_en": {
+     "default": "",
+     "title": "Explain En",
+     "type": "string"
+    },
+    "explain_vi": {
+     "default": "",
+     "title": "Explain Vi",
+     "type": "string"
+    },
+    "context_t": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Context T",
+     "type": "array"
+    },
+    "sources": {
+     "items": {
+      "$ref": "#/$defs/Source"
+     },
+     "title": "Sources",
+     "type": "array"
+    },
+    "confidence": {
+     "default": 0.0,
+     "title": "Confidence",
+     "type": "number"
+    }
+   },
+   "title": "GlossaryEntry",
+   "type": "object"
+  },
+  "Indicator": {
+   "properties": {
+    "name": {
+     "default": "",
+     "title": "Name",
+     "type": "string"
+    },
+    "color": {
+     "default": "",
+     "title": "Color",
+     "type": "string"
+    },
+    "state": {
+     "default": "",
+     "title": "State",
+     "type": "string"
+    }
+   },
+   "title": "Indicator",
+   "type": "object"
+  },
+  "Note": {
+   "properties": {
+    "type": {
+     "default": "note",
+     "title": "Type",
+     "type": "string"
+    },
+    "en": {
+     "default": "",
+     "title": "En",
+     "type": "string"
+    },
+    "vi": {
+     "default": "",
+     "title": "Vi",
+     "type": "string"
+    }
+   },
+   "title": "Note",
+   "type": "object"
+  },
+  "Parameter": {
+   "properties": {
+    "name": {
+     "default": "",
+     "title": "Name",
+     "type": "string"
+    },
+    "value": {
+     "default": "",
+     "title": "Value",
+     "type": "string"
+    },
+    "unit": {
+     "default": "",
+     "title": "Unit",
+     "type": "string"
+    }
+   },
+   "title": "Parameter",
+   "type": "object"
+  },
+  "Safety": {
+   "properties": {
+    "ppe": {
+     "items": {
+      "$ref": "#/$defs/Bi"
+     },
+     "title": "Ppe",
+     "type": "array"
+    },
+    "prerequisites": {
+     "items": {
+      "$ref": "#/$defs/Bi"
+     },
+     "title": "Prerequisites",
+     "type": "array"
+    },
+    "mandatory_warnings": {
+     "items": {
+      "$ref": "#/$defs/Note"
+     },
+     "title": "Mandatory Warnings",
+     "type": "array"
+    }
+   },
+   "title": "Safety",
+   "type": "object"
+  },
+  "Section": {
+   "properties": {
+    "kind": {
+     "default": "operation",
+     "title": "Kind",
+     "type": "string"
+    },
+    "title": {
+     "$ref": "#/$defs/Bi"
+    },
+    "steps": {
+     "items": {
+      "$ref": "#/$defs/Step"
+     },
+     "title": "Steps",
+     "type": "array"
+    }
+   },
+   "title": "Section",
+   "type": "object"
+  },
+  "Source": {
+   "properties": {
+    "title": {
+     "default": "",
+     "title": "Title",
+     "type": "string"
+    },
+    "url": {
+     "default": "",
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "title": "Source",
+   "type": "object"
+  },
+  "Step": {
+   "properties": {
+    "no": {
+     "default": 0,
+     "title": "No",
+     "type": "integer"
+    },
+    "t_start": {
+     "default": 0,
+     "title": "T Start",
+     "type": "number"
+    },
+    "t_end": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "T End"
+    },
+    "keyframes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Keyframes",
+     "type": "array"
+    },
+    "action": {
+     "$ref": "#/$defs/Bi"
+    },
+    "checks": {
+     "$ref": "#/$defs/Checks"
+    },
+    "notes": {
+     "items": {
+      "$ref": "#/$defs/Note"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "evidence": {
+     "$ref": "#/$defs/Evidence"
+    },
+    "confidence": {
+     "default": 0.0,
+     "title": "Confidence",
+     "type": "number"
+    },
+    "edited": {
+     "default": false,
+     "title": "Edited",
+     "type": "boolean"
+    }
+   },
+   "title": "Step",
+   "type": "object"
+  },
+  "VideoRef": {
+   "properties": {
+    "id": {
+     "default": "",
+     "title": "Id",
+     "type": "string"
+    },
+    "file": {
+     "default": "",
+     "title": "File",
+     "type": "string"
+    },
+    "duration_s": {
+     "default": 0,
+     "title": "Duration S",
+     "type": "number"
+    },
+    "language": {
+     "default": "",
+     "title": "Language",
+     "type": "string"
+    }
+   },
+   "title": "VideoRef",
+   "type": "object"
+  }
+ },
+ "properties": {
+  "schema_version": {
+   "default": "1.0",
+   "title": "Schema Version",
+   "type": "string"
+  },
+  "video": {
+   "$ref": "#/$defs/VideoRef"
+  },
+  "general": {
+   "$ref": "#/$defs/General"
+  },
+  "glossary": {
+   "items": {
+    "$ref": "#/$defs/GlossaryEntry"
+   },
+   "title": "Glossary",
+   "type": "array"
+  },
+  "sections": {
+   "items": {
+    "$ref": "#/$defs/Section"
+   },
+   "title": "Sections",
+   "type": "array"
+  },
+  "open_questions": {
+   "items": {
+    "$ref": "#/$defs/Bi"
+   },
+   "title": "Open Questions",
+   "type": "array"
+  },
+  "generated_by": {
+   "default": "",
+   "title": "Generated By",
+   "type": "string"
+  },
+  "generated_at": {
+   "default": "",
+   "title": "Generated At",
+   "type": "string"
+  }
+ },
+ "title": "SOP",
+ "type": "object"
+}
