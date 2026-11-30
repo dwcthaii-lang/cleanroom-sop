@@ -84,3 +84,25 @@ def test_all_keys_exhausted_message(monkeypatch):
 def test_timeout_is_retried(monkeypatch):
     p = make([TimeoutError("read timed out"), '{"ok": 5}'], monkeypatch)
     assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 5}
+
+
+def test_overload_switches_model_then_splits_batch(monkeypatch, tmp_path):
+    import cv2
+    import numpy as np
+    from app.pipeline import analyze
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    busy = lambda: errors.ServerError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}})  # noqa: E731
+    # 4-frame batch: main busy x2, lite busy x2 -> split; each 2-frame half succeeds
+    p = make([busy(), busy(), busy(), busy(),
+              '{"observations": [{"id": "a", "action": "A"}, {"id": "b", "action": "B"}]}',
+              '{"observations": [{"action": "C"}, {"action": "D"}]}'], monkeypatch)
+    for n in "abcd":
+        cv2.imwrite(str(tmp_path / f"{n}.jpg"), np.zeros((20, 20, 3), np.uint8))
+    kfs = [{"id": n, "t": i, "file": f"{n}.jpg", "reasons": [], "blink": False} for i, n in enumerate("abcd")]
+    logs = []
+    obs = analyze.analyze(p, kfs, tmp_path, {"segments": []}, {"frames_per_call": 4, "zoom_pass": False},
+                          lambda *_: None, logs.append)
+    assert [o["action"] for o in obs] == ["A", "B", "C", "D"]
+    assert p.client.models.calls == ["main", "main", "lite", "lite", "main", "main"]
+    assert any("chia lô" in l for l in logs)

@@ -6,7 +6,9 @@ from typing import Callable
 
 import cv2
 
-from ..providers.base import Image
+import time
+
+from ..providers.base import Image, ProviderBusy
 from . import media, prompts
 
 
@@ -51,6 +53,45 @@ def _crop(path: Path, bbox: list[float], min_side: int = 1024) -> bytes | None:
     return buf.tobytes() if ok else None
 
 
+def _observe(provider, batch: list[dict], kf_dir: Path, transcript: dict, prev_summary: str,
+             log: Callable[[str], None], depth: int = 0) -> list:
+    """One observe request; when Gemini is overloaded (503/504) split the batch in half
+    (smaller requests finish before the server deadline) and finally wait and retry."""
+    items = [{"id": k["id"], "t": k["t"], "selected_because": k["reasons"],
+              "blinking_region_detected": k["blink"], "speech_around": speech_window(transcript, k["t"])}
+             for k in batch]
+    parts: list = [prompts.input_block({"previous_context": prev_summary, "keyframes": items})]
+    for k in batch:
+        parts.append(Image(_jpeg(kf_dir / k["file"], 1600, 88), label=f"Keyframe id={k['id']} t={k['t']}s:"))
+        for b in k.get("burst", []):
+            parts.append(Image(_jpeg(kf_dir / b, 1024, 85), label=f"Burst frame (±0.33s) for {k['id']}:"))
+    try:
+        res = provider.generate_json(task="observe", system=prompts.OBSERVE_SYSTEM, parts=parts, log=log)
+    except ProviderBusy:
+        if len(batch) > 1:
+            half = (len(batch) + 1) // 2
+            log(f"Gemini quá tải: chia lô {len(batch)} khung thành 2 lô nhỏ hơn...")
+            return (_observe(provider, batch[:half], kf_dir, transcript, prev_summary, log, depth)
+                    + _observe(provider, batch[half:], kf_dir, transcript, prev_summary, log, depth))
+        if depth >= 4:
+            raise
+        wait = 60 * (depth + 1)
+        log(f"Gemini vẫn quá tải, chờ {wait}s rồi thử lại (lần {depth + 1}/4)...")
+        time.sleep(wait)
+        return _observe(provider, batch, kf_dir, transcript, prev_summary, log, depth + 1)
+    out = res.get("observations", res) if isinstance(res, dict) else res
+    if not isinstance(out, list):
+        out = []
+    result = []
+    for i, o in enumerate(out):
+        if not isinstance(o, dict):
+            continue
+        if not o.get("id") and i < len(batch):  # model dropped the id: use the position in this request
+            o = dict(o, id=batch[i]["id"])
+        result.append(o)
+    return result
+
+
 def analyze(provider, keyframes: list[dict], kf_dir: Path, transcript: dict, settings: dict,
             progress: Callable[[float, str], None], log: Callable[[str], None],
             partial: dict | None = None, save_partial: Callable[[dict], None] | None = None) -> list[dict]:
@@ -63,22 +104,8 @@ def analyze(provider, keyframes: list[dict], kf_dir: Path, transcript: dict, set
     for bi, batch in enumerate(batches):
         if all(k["id"] in done for k in batch):
             continue
-        items = []
-        parts: list = []
-        for k in batch:
-            items.append({
-                "id": k["id"], "t": k["t"], "selected_because": k["reasons"],
-                "blinking_region_detected": k["blink"],
-                "speech_around": speech_window(transcript, k["t"]),
-            })
-        parts.append(prompts.input_block({"previous_context": prev_summary, "keyframes": items}))
-        for k in batch:
-            parts.append(Image(_jpeg(kf_dir / k["file"], 1600, 88), label=f"Keyframe id={k['id']} t={k['t']}s:"))
-            for b in k.get("burst", []):
-                parts.append(Image(_jpeg(kf_dir / b, 1024, 85), label=f"Burst frame (±0.33s) for {k['id']}:"))
         progress(bi / len(batches), f"Phân tích khung hình (3 nguồn): lô {bi + 1}/{len(batches)} – đang chờ Gemini trả lời...")
-        res = provider.generate_json(task="observe", system=prompts.OBSERVE_SYSTEM, parts=parts, log=log)
-        obs_list = res.get("observations", res) if isinstance(res, dict) else res
+        obs_list = _observe(provider, batch, kf_dir, transcript, prev_summary, log)
         by_id = {o.get("id"): o for o in obs_list if isinstance(o, dict)}
         for idx, k in enumerate(batch):
             o = by_id.get(k["id"]) or (obs_list[idx] if idx < len(obs_list) and isinstance(obs_list[idx], dict) else {})

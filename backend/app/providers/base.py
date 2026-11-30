@@ -20,6 +20,10 @@ class ProviderError(RuntimeError):
     pass
 
 
+class ProviderBusy(ProviderError):
+    """Server overloaded / timing out (503/504) on every model: caller may retry with a smaller request."""
+
+
 class Provider(Protocol):
     name: str
 

@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Callable
 
-from .base import Image, Part, ProviderError, parse_json
+from .base import Image, Part, ProviderBusy, ProviderError, parse_json
 
 MAX_ATTEMPTS = 6
 
@@ -104,7 +104,7 @@ class GeminiProvider:
 
         client = self._client(i)
         tag = f"Key #{i + 1}" if len(self.keys) > 1 else "Gemini"
-        exhausted, missing = [], []
+        exhausted, missing, busy = [], [], []
         last_err: Exception | None = None
         for m in models:
             for attempt in range(MAX_ATTEMPTS):
@@ -147,8 +147,15 @@ class GeminiProvider:
                         raise _KeyDead("API key không hợp lệ hoặc không có quyền")
                     raise ProviderError(f"Gemini lỗi {code}: {msg[:500]}")
                 except errors.ServerError as e:
+                    # 503 = model overloaded, 504 = request took too long. Don't hammer one model:
+                    # after 2 tries move on to the fallback model; if all are busy the caller splits the batch.
                     last_err = e
-                    delay = 10 * (attempt + 1)
+                    if attempt >= 1:
+                        busy.append(m)
+                        if log:
+                            log(f"{tag} / {m}: máy chủ Gemini quá tải ({getattr(e, 'code', '')}), chuyển mô hình khác...")
+                        break
+                    delay = 15
                     if log:
                         log(f"{tag} / {m}: máy chủ Gemini bận ({getattr(e, 'code', '')}), thử lại sau {delay}s...")
                     time.sleep(delay)
@@ -159,6 +166,8 @@ class GeminiProvider:
                         log(f"{tag} / {m}: lỗi mạng hoặc quá {self.timeout_ms // 1000}s không phản hồi "
                             f"({type(e).__name__}), thử lại sau {delay}s...")
                     time.sleep(delay)
+        if busy and len(busy) + len(exhausted) + len(missing) == len(models):
+            raise ProviderBusy("Máy chủ Gemini đang quá tải (503/504) trên mọi mô hình")
         if exhausted and len(exhausted) + len(missing) == len(models):
             raise _KeyDead("hết quota miễn phí trong ngày")
         if missing and len(missing) == len(models):
