@@ -42,7 +42,10 @@ Key chỉ lưu trong `data\settings.json` trên máy bạn. Lưu ý: với free 
 
 ## 2. Chạy
 
-Bấm đúp **`start.bat`** (hoặc `.venv\Scripts\python run.py`). Trình duyệt tự mở <http://127.0.0.1:8765>. Đóng cửa sổ đen để tắt app.
+`setup.bat` tạo sẵn 2 biểu tượng trên Desktop (nếu thiếu, bấm đúp `create_shortcut.bat`):
+
+- **SOP Phong sach**: mở app. Cửa sổ đen chạy thu nhỏ dưới thanh taskbar, trình duyệt tự mở <http://127.0.0.1:8765> khi sẵn sàng. Bấm lại khi app đang chạy thì chỉ mở trình duyệt. Đóng cửa sổ đen = tắt app.
+- **Cap nhat SOP Phong sach**: tắt app cũ, tải bản mới (`git pull`), cài thư viện mới nếu có, rồi mở lại app.
 
 Lần đầu xử lý video, app tải mô hình nhận dạng giọng nói (`small` ≈ 480 MB) về `%USERPROFILE%\.cache\huggingface`, các lần sau không tải lại.
 

@@ -20,6 +20,7 @@ if not exist .venv\Scripts\python.exe (
 .venv\Scripts\python -m pip install --upgrade pip
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python scripts\check_env.py
+call "%~dp0create_shortcut.bat"
 echo.
-echo Xong. Chay start.bat de mo ung dung.
+echo Xong. Bam dup bieu tuong "SOP Phong sach" tren Desktop de mo ung dung.
 pause

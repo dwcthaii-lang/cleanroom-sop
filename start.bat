@@ -6,5 +6,6 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
+title SOP Phong sach (dong cua so nay = tat app)
 .venv\Scripts\python run.py
-pause
+if errorlevel 1 pause
