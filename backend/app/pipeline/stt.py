@@ -26,13 +26,31 @@ def _model(name: str):
         return _models[name]
 
 
+def load_wav(path: Path):
+    """Read our own 16 kHz mono PCM WAV (made by ffmpeg) into float32 numpy.
+    Passing an array to faster-whisper avoids its PyAV decoder, whose API changes between
+    PyAV releases (e.g. 'open() got an unexpected keyword argument metadata_errors')."""
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as w:
+        if w.getsampwidth() != 2 or w.getnchannels() != 1:
+            raise ValueError("audio.wav phải là PCM 16-bit mono")
+        rate = w.getframerate()
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    if rate != 16000:
+        raise ValueError(f"audio.wav có tần số {rate} Hz, cần 16000 Hz")
+    return data.astype(np.float32) / 32768.0
+
+
 def transcribe(audio: Path, model_name: str, language: str, duration: float,
                progress: Callable[[float, str], None]) -> dict:
     progress(0.0, f"Đang tải mô hình nhận dạng giọng nói '{model_name}' (lần đầu sẽ tải về)...")
     model = _model(model_name)
     lang = None if language in ("", "auto", None) else language
     segments, info = model.transcribe(
-        str(audio),
+        load_wav(audio),
         language=lang,
         word_timestamps=True,
         vad_filter=True,

@@ -151,3 +151,13 @@ def test_unicode_path_and_mkv_proxy(client):
     assert s.status_code == 206 and len(s.content) == 100
     h = c.get(f"/api/videos/{vid}/export?fmt=html")
     assert h.status_code == 200
+
+
+def test_load_wav_without_pyav(tmp_path):
+    """STT input is decoded with the stdlib, not PyAV (PyAV API drift broke faster-whisper on Windows)."""
+    from app.pipeline import media
+    from app.pipeline.stt import load_wav
+    wav = tmp_path / "a.wav"
+    media.extract_audio(TMP / "sample_panel.mp4", wav)
+    a = load_wav(wav)
+    assert a.dtype.name == "float32" and 39 * 16000 < len(a) < 41 * 16000 and abs(a).max() <= 1.0
