@@ -28,7 +28,8 @@ def make(script, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     p = GeminiProvider({"gemini_api_key": "x", "analysis_model": "main", "synthesis_model": "main",
                         "fallback_model": "lite", "requests_per_minute": 6000})
-    p.client = pytypes.SimpleNamespace(models=FakeModels(script))
+    p._clients = {0: pytypes.SimpleNamespace(models=FakeModels(script))}
+    p.client = p._clients[0]
     return p
 
 
@@ -52,3 +53,34 @@ def test_unknown_model_falls_back(monkeypatch):
 def test_helpers():
     assert _retry_delay("Please retry in 12.5s") == 13.5
     assert parse_json('noise {"a": [1]} tail') == {"a": [1]}
+
+
+def test_backup_key_rotation(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    p = GeminiProvider({"gemini_api_key": "k1", "gemini_backup_keys": ["k2"], "analysis_model": "main",
+                        "synthesis_model": "main", "fallback_model": "lite", "requests_per_minute": 6000})
+    day = "GenerateRequestsPerDayPerProjectPerModel exceeded"
+    p._clients = {0: pytypes.SimpleNamespace(models=FakeModels([_err(429, day), _err(429, day)])),
+                  1: pytypes.SimpleNamespace(models=FakeModels(['{"ok": 3}', '{"ok": 4}']))}
+    logs = []
+    assert p.generate_json(task="observe", system="s", parts=["a"], log=logs.append) == {"ok": 3}
+    assert any("key #2" in l.lower() for l in logs)
+    # sticky: next call goes straight to key 2
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 4}
+
+
+def test_all_keys_exhausted_message(monkeypatch):
+    import pytest
+    from app.providers.base import ProviderError
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    p = GeminiProvider({"gemini_api_key": "k1", "analysis_model": "main", "synthesis_model": "main",
+                        "fallback_model": "lite", "requests_per_minute": 6000})
+    day = "PerDay quota exceeded"
+    p._clients = {0: pytypes.SimpleNamespace(models=FakeModels([_err(429, day), _err(429, day)]))}
+    with pytest.raises(ProviderError, match="hết quota"):
+        p.generate_json(task="observe", system="s", parts=["a"])
+
+
+def test_timeout_is_retried(monkeypatch):
+    p = make([TimeoutError("read timed out"), '{"ok": 5}'], monkeypatch)
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 5}

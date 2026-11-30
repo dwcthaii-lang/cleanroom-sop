@@ -123,6 +123,9 @@ def _blinks(series: list[tuple[float, np.ndarray]], fps: float, win_s: float = 2
         return []
     ts = np.array([s[0] for s in series])
     v = np.stack([s[1] for s in series])  # T x g x g
+    # remove whole-frame brightness swings (camera auto-exposure, mains flicker under yellow
+    # lithography light) so only a *local* on/off pattern counts as blinking
+    v = v - v.mean(axis=(1, 2), keepdims=True)
     win = max(4, int(win_s * fps))
     out = []
     for i in range(0, len(ts) - win, max(1, win // 2)):
@@ -131,8 +134,8 @@ def _blinks(series: list[tuple[float, np.ndarray]], fps: float, win_s: float = 2
         mean = seg.mean(0)
         sign = np.sign(seg - mean)
         flips = (np.diff(sign, axis=0) != 0).sum(0)
-        mask = (amp > 25) & (flips >= 3)
-        if mask.any() and mask.mean() < 0.2:
+        mask = (amp > 20) & (flips >= 3)
+        if mask.any() and mask.mean() < 0.1:
             ys, xs = np.nonzero(mask)
             out.append({"t": float(ts[i + win // 2]), "start": float(ts[i]), "end": float(ts[i + win - 1]),
                         "cells": [[int(y), int(x)] for y, x in zip(ys[:8], xs[:8])]})

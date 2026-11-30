@@ -161,3 +161,16 @@ def test_load_wav_without_pyav(tmp_path):
     media.extract_audio(TMP / "sample_panel.mp4", wav)
     a = load_wav(wav)
     assert a.dtype.name == "float32" and 39 * 16000 < len(a) < 41 * 16000 and abs(a).max() <= 1.0
+
+
+def test_backup_keys_settings(client):
+    c = client
+    r = c.put("/api/settings", json={"add_backup_key": "AIzaBACKUP1234"}).json()
+    assert r["gemini_backup_keys"] == ["…1234"]
+    from app.config import load_settings
+    assert load_settings()["gemini_backup_keys"] == ["AIzaBACKUP1234"]
+    # saving the form again (masked list) must not overwrite stored keys
+    c.put("/api/settings", json={**r, "provider": "mock"})
+    assert load_settings()["gemini_backup_keys"] == ["AIzaBACKUP1234"]
+    r = c.put("/api/settings", json={"remove_backup_key": 0}).json()
+    assert r["gemini_backup_keys"] == []

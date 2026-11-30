@@ -73,10 +73,10 @@ def analyze(provider, keyframes: list[dict], kf_dir: Path, transcript: dict, set
             })
         parts.append(prompts.input_block({"previous_context": prev_summary, "keyframes": items}))
         for k in batch:
-            parts.append(Image(_jpeg(kf_dir / k["file"]), label=f"Keyframe id={k['id']} t={k['t']}s:"))
+            parts.append(Image(_jpeg(kf_dir / k["file"], 1600, 88), label=f"Keyframe id={k['id']} t={k['t']}s:"))
             for b in k.get("burst", []):
                 parts.append(Image(_jpeg(kf_dir / b, 1024, 85), label=f"Burst frame (±0.33s) for {k['id']}:"))
-        progress(bi / len(batches), f"Phân tích khung hình (3 nguồn): lô {bi + 1}/{len(batches)}")
+        progress(bi / len(batches), f"Phân tích khung hình (3 nguồn): lô {bi + 1}/{len(batches)} – đang chờ Gemini trả lời...")
         res = provider.generate_json(task="observe", system=prompts.OBSERVE_SYSTEM, parts=parts, log=log)
         obs_list = res.get("observations", res) if isinstance(res, dict) else res
         by_id = {o.get("id"): o for o in obs_list if isinstance(o, dict)}

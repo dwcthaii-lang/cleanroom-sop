@@ -9,7 +9,8 @@ import numpy as np
 
 from . import media
 
-MAX_KEYFRAMES = 180
+MAX_KEYFRAMES = 120
+SECONDS_PER_KEYFRAME = 6.0  # budget: ~1 keyframe per 6 s of video (free-tier quota is small)
 
 
 def frame_name(t: float) -> str:
@@ -32,12 +33,15 @@ def _ham(a: int, b: int) -> int:
     return bin(a ^ b).count("1")
 
 
-def _prune(cands: list[dict]) -> list[dict]:
-    if len(cands) <= MAX_KEYFRAMES:
+def _prune(cands: list[dict], duration: float = 0.0) -> list[dict]:
+    limit = MAX_KEYFRAMES
+    if duration:
+        limit = min(limit, max(12, int(duration / SECONDS_PER_KEYFRAME)))
+    if len(cands) <= limit:
         return cands
-    rank = {"blink": 5, "local": 4, "scene": 3, "speech": 3, "start": 2, "fallback": 0}
+    rank = {"blink": 5, "scene": 4, "local": 4, "speech": 3, "start": 2, "fallback": 0}
     scored = sorted(cands, key=lambda c: -max(rank.get(s, 1) for s in c["sources"]))
-    keep = {id(c) for c in scored[:MAX_KEYFRAMES]}
+    keep = {id(c) for c in scored[:limit]}
     return [c for c in cands if id(c) in keep]
 
 
@@ -61,7 +65,7 @@ def build_keyframes(src: Path, meta: dict, cand: dict, out_dir: Path,
     out_dir.mkdir(parents=True, exist_ok=True)
     thumbs = out_dir / "thumbs"
     thumbs.mkdir(exist_ok=True)
-    cands = _prune(cand["candidates"])
+    cands = _prune(cand["candidates"], meta.get("duration") or 0.0)
     sharp = cand.get("sharpness") or []
     kept: list[dict] = []
     last_sig = None

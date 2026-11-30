@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-type S = Record<string, string | number | boolean>;
+type S = Record<string, string | number | boolean | string[]>;
 
 export default function Settings() {
   const [s, setS] = useState<S | null>(null);
   const [health, setHealth] = useState<S | null>(null);
   const [key, setKey] = useState("");
+  const [backup, setBackup] = useState("");
   const [msg, setMsg] = useState("");
   const [test, setTest] = useState("");
 
@@ -16,12 +17,18 @@ export default function Settings() {
   }, []);
   if (!s) return <main className="page">Đang tải…</main>;
   const set = (k: string, v: string | number | boolean) => setS({ ...s, [k]: v });
+  const backups = (s.gemini_backup_keys as string[]) || [];
+  async function backupOp(body: S) {
+    const r = await api.put<S>("/api/settings", body);
+    setS({ ...s, gemini_backup_keys: r.gemini_backup_keys }); setBackup("");
+  }
 
   async function save() {
     const patch: S = { ...s };
     delete patch.gemini_api_key_set;
+    delete patch.gemini_backup_keys;
     patch.gemini_api_key = key;
-    for (const k of ["requests_per_minute", "frames_per_call", "max_terms", "scene_threshold", "local_change_threshold", "max_gap_s"])
+    for (const k of ["requests_per_minute", "frames_per_call", "request_timeout_s", "max_terms", "scene_threshold", "local_change_threshold", "max_gap_s"])
       patch[k] = Number(patch[k]);
     const r = await api.put<S>("/api/settings", patch);
     setS(r); setKey(""); setMsg("Đã lưu cài đặt.");
@@ -68,11 +75,26 @@ export default function Settings() {
           <small className="mute">Lấy miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>.
             Key chỉ lưu trong data/settings.json trên máy bạn.</small>
         </label>
+        <div className="field">
+          <span>Key dự phòng ({backups.length})</span>
+          {backups.map((k, i) => (
+            <div key={i} className="row small"><span className="mono">Key #{i + 2}: {k}</span>
+              <button className="link danger" onClick={() => backupOp({ remove_backup_key: i })}>xoá</button></div>
+          ))}
+          <div className="row">
+            <input className="grow" type="password" placeholder="Dán thêm key dự phòng" value={backup} onChange={(e) => setBackup(e.target.value)} />
+            <button className="ghost" disabled={!backup.trim()} onClick={() => backupOp({ add_backup_key: backup })}>Thêm key</button>
+          </div>
+          <small className="mute">Khi key đang dùng hết quota miễn phí trong ngày hoặc bị lỗi, app tự chuyển sang key tiếp theo.
+            Các key trong <b>cùng một project</b> Google dùng chung quota, nên mỗi key nên tạo ở <b>project khác nhau</b>
+            (trong AI Studio: Create API key → Create API key in new project).</small>
+        </div>
         {field("analysis_model", "Mô hình đọc khung hình", "Tên model trong AI Studio. Google đổi tên model free thường xuyên; nếu báo 404 hãy kiểm tra danh sách ở aistudio.google.com/rate-limit.")}
         {field("synthesis_model", "Mô hình tổng hợp SOP + thuật ngữ")}
         {field("fallback_model", "Mô hình dự phòng khi hết quota")}
         {field("requests_per_minute", "Giới hạn số request/phút", "Free tier giới hạn theo phút và theo ngày. Để thấp (5–10) cho an toàn.", "number")}
-        {field("frames_per_call", "Số khung hình mỗi request", "Gộp nhiều khung vào 1 request để tiết kiệm quota (3–6).", "number")}
+        {field("frames_per_call", "Số khung hình mỗi request", "Gộp nhiều khung vào 1 request để tiết kiệm quota (6–10).", "number")}
+        {field("request_timeout_s", "Thời gian chờ tối đa mỗi request (giây)", "Quá thời gian này sẽ tự thử lại, không bị treo.", "number")}
         <label className="check"><input type="checkbox" checked={!!s.zoom_pass} onChange={(e) => set("zoom_pass", e.target.checked)} /> Phóng to vùng màn hình/đèn khi chữ quá nhỏ (tốn thêm request)</label>
         <div className="row"><button className="ghost" onClick={runTest}>Kiểm tra kết nối</button><span className="small">{test}</span></div>
       </section>

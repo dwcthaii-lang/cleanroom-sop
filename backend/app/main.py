@@ -91,6 +91,15 @@ def get_settings():
 def put_settings(patch: dict):
     if "gemini_api_key" in patch and not patch["gemini_api_key"]:
         patch.pop("gemini_api_key")  # empty field in the form = keep the stored key
+    patch.pop("gemini_backup_keys", None)  # the UI only sees masked keys; use add/remove below
+    backups = list(load_settings().get("gemini_backup_keys") or [])
+    add = (patch.pop("add_backup_key", "") or "").strip()
+    if add and add not in backups:
+        backups.append(add)
+    rm = patch.pop("remove_backup_key", None)
+    if isinstance(rm, int) and 0 <= rm < len(backups):
+        backups.pop(rm)
+    patch["gemini_backup_keys"] = backups
     save_settings(patch)
     return public_settings()
 

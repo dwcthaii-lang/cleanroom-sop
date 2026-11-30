@@ -22,7 +22,7 @@ STAGE_LABEL = {
     "terms": "Tra cứu thuật ngữ", "synthesis": "Tổng hợp SOP",
 }
 WEIGHT = {"ingest": 2, "audio": 3, "stt": 25, "candidates": 12, "keyframes": 8, "analyze": 35, "terms": 7, "synthesis": 8}
-CODE_VERSION = {"candidates": "3", "keyframes": "3"}
+CODE_VERSION = {"candidates": "4", "keyframes": "4"}
 
 _logs: dict[str, deque] = {}
 _q: "queue.Queue[tuple[str, str | None]]" = queue.Queue()
@@ -189,24 +189,29 @@ def process(vid: str, from_stage: str | None = None) -> None:
             provider = provider or get_provider(s)
             kfs = read_json(d / "keyframes.json", [])
             tr = read_json(d / "transcript.json", {})
+
+            def status(m, _st=st):
+                # provider waits (429, timeouts) go to the log AND the progress line in the UI
+                log(vid, m)
+                db.update_video(vid, message=m)
             if st == "analyze":
                 pkey_path = d / "observations.partial.json"
                 part = read_json(pkey_path, {})
                 partial = part.get("data", {}) if part.get("key") == keys["analyze"] else {}
                 if partial:
                     log(vid, f"Tiếp tục từ lần chạy trước: {len(partial)} khung đã phân tích")
-                obs = analyze.analyze(provider, kfs, d / "keyframes", tr, s, prog, lambda m: log(vid, m), partial,
+                obs = analyze.analyze(provider, kfs, d / "keyframes", tr, s, prog, status, partial,
                                       lambda data: write_json(pkey_path, {"key": keys["analyze"], "data": data}))
                 write_json(d / "observations.json", obs)
             elif st == "terms":
                 obs = read_json(d / "observations.json", [])
                 hint = _equipment_hint(obs, video["name"])
-                gl = terms.research(provider, obs, s, hint, prog, lambda m: log(vid, m))
+                gl = terms.research(provider, obs, s, hint, prog, status)
                 write_json(d / "glossary.json", gl)
                 log(vid, f"{len(gl)} thuật ngữ trong bảng thuật ngữ")
             elif st == "synthesis":
                 sop = synthesize.synthesize(provider, video, tr, read_json(d / "observations.json", []),
-                                            read_json(d / "glossary.json", []), kfs, lambda m: log(vid, m))
+                                            read_json(d / "glossary.json", []), kfs, status)
                 write_json(d / "sop.generated.json", sop)
                 n = sum(len(x["steps"]) for x in sop["sections"])
                 log(vid, f"SOP: {len(sop['sections'])} phần, {n} bước")
