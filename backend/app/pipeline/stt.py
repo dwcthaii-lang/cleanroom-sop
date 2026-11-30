@@ -46,7 +46,7 @@ def load_wav(path: Path):
 
 def transcribe(audio: Path, model_name: str, language: str, duration: float,
                progress: Callable[[float, str], None]) -> dict:
-    progress(0.0, f"Đang tải mô hình nhận dạng giọng nói '{model_name}' (lần đầu sẽ tải về)...")
+    progress(0.0, f"Đang tải mô hình nhận dạng giọng nói '{model_name}' (lần đầu tải ~0.5 GB, có thể mất vài phút)...")
     model = _model(model_name)
     lang = None if language in ("", "auto", None) else language
     segments, info = model.transcribe(

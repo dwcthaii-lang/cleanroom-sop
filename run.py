@@ -30,6 +30,35 @@ def disable_quickedit() -> None:
         pass
 
 
+def quiet_windows_noise() -> None:
+    """Hide harmless console noise so it doesn't look like a crash:
+    - WinError 10054 tracebacks: the browser closes video streaming connections whenever you
+      seek or switch pages; asyncio's Windows proactor loop prints a traceback for each.
+    - huggingface_hub symlink / unauthenticated warnings while downloading the speech model."""
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+    import warnings
+
+    warnings.filterwarnings("ignore", module="huggingface_hub")
+    if os.name != "nt":
+        return
+    try:
+        from asyncio import proactor_events
+
+        orig = proactor_events._ProactorBasePipeTransport._call_connection_lost
+
+        def _quiet(self, exc):
+            try:
+                orig(self, exc)
+            except (ConnectionResetError, ConnectionAbortedError):
+                pass
+
+        proactor_events._ProactorBasePipeTransport._call_connection_lost = _quiet
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def port_busy(port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.5)
@@ -48,6 +77,7 @@ def open_when_ready(url: str) -> None:
 
 if __name__ == "__main__":
     disable_quickedit()
+    quiet_windows_noise()
     url = f"http://127.0.0.1:{PORT}"
     if port_busy(PORT):
         print(f"\n  App đã chạy sẵn ở {url} (hoặc cổng {PORT} đang bị chương trình khác dùng). Mở trình duyệt...\n")
