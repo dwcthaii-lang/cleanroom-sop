@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import platform
 import re
@@ -17,6 +18,12 @@ from pydantic import BaseModel
 from . import db, export, schema
 from .config import CACHE_DIR, FRONTEND_DIST, UPLOAD_DIR, load_settings, public_settings, save_settings
 from .pipeline import media, runner
+
+# Windows reads MIME types from the registry, where .js is sometimes "text/plain"; browsers then
+# refuse to run the UI's module script and the page stays blank. Force the correct types.
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
 
 app = FastAPI(title="Cleanroom SOP", version="1.0")
 db.init()
