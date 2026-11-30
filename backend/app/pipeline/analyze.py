@@ -1,12 +1,11 @@
 """Per-keyframe 3-source analysis (speech x screen/indicators x action) + targeted zoom pass."""
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Callable
 
 import cv2
-
-import time
 
 from ..providers.base import Image, ProviderBusy
 from . import media, prompts
@@ -105,6 +104,8 @@ def analyze(provider, keyframes: list[dict], kf_dir: Path, transcript: dict, set
         if all(k["id"] in done for k in batch):
             continue
         progress(bi / len(batches), f"Phân tích khung hình (3 nguồn): lô {bi + 1}/{len(batches)} – đang chờ Gemini trả lời...")
+        log(f"Lô {bi + 1}/{len(batches)}: gửi {len(batch)} khung tới Gemini (mỗi lần gọi có thể mất 1–3 phút)...")
+        t0 = time.time()
         obs_list = _observe(provider, batch, kf_dir, transcript, prev_summary, log)
         by_id = {o.get("id"): o for o in obs_list if isinstance(o, dict)}
         for idx, k in enumerate(batch):
@@ -116,6 +117,7 @@ def analyze(provider, keyframes: list[dict], kf_dir: Path, transcript: dict, set
         prev_summary = (last.get("merged_note") or last.get("action") or "")[:300]
         if save_partial:
             save_partial(done)
+        log(f"Lô {bi + 1}/{len(batches)} xong sau {time.time() - t0:.0f}s – đã phân tích {len(done)}/{len(keyframes)} khung.")
 
     # Zoom pass: re-read small displays the model flagged as unreadable
     if settings.get("zoom_pass", True):
