@@ -37,6 +37,8 @@ class GeminiProvider:
         self._clients: dict[int, object] = {}
         self.key_idx = 0
         self.dead: set[int] = set()
+        self.cool: dict[str, float] = {}          # model -> time until which it is treated as overloaded
+        self.spent: set[tuple[int, str]] = set()  # (key, model) whose daily quota is used up
 
     def _client(self, i: int):
         if i not in self._clients:
@@ -84,8 +86,14 @@ class GeminiProvider:
             if self.key_idx in self.dead:
                 self.key_idx = alive[0]
             i = self.key_idx
+            # skip models already out of quota on this key; try models that were overloaded recently last
+            now = time.time()
+            order = [m for m in models if (i, m) not in self.spent]
+            order.sort(key=lambda m: self.cool.get(m, 0) > now)
             try:
-                return self._call_key(i, models, contents, cfg, log)
+                if not order:
+                    raise _KeyDead("hết quota miễn phí trong ngày")
+                return self._call_key(i, order, contents, cfg, log)
             except _KeyDead as e:
                 last_err = e
                 self.dead.add(i)
@@ -130,6 +138,7 @@ class GeminiProvider:
                     if code == 429:
                         if "perday" in msg.lower().replace(" ", "").replace("_", "") or "per day" in msg.lower():
                             exhausted.append(m)
+                            self.spent.add((i, m))
                             if log:
                                 log(f"{tag} / {m}: hết quota miễn phí trong ngày.")
                             break
@@ -152,6 +161,7 @@ class GeminiProvider:
                     last_err = e
                     if attempt >= 1:
                         busy.append(m)
+                        self.cool[m] = time.time() + 300
                         if log:
                             log(f"{tag} / {m}: máy chủ Gemini quá tải ({getattr(e, 'code', '')}), chuyển mô hình khác...")
                         break

@@ -106,3 +106,18 @@ def test_overload_switches_model_then_splits_batch(monkeypatch, tmp_path):
     assert [o["action"] for o in obs] == ["A", "B", "C", "D"]
     assert p.client.models.calls == ["main", "main", "lite", "lite", "main", "main"]
     assert any("chia lô" in l for l in logs)
+
+
+def test_remembers_overloaded_and_spent_models(monkeypatch):
+    busy = lambda: errors.ServerError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}})  # noqa: E731
+    p = make([busy(), busy(), '{"ok": 1}', '{"ok": 2}',
+              _err(429, "GenerateRequestsPerDayPerProjectPerModel exceeded"), '{"ok": 3}', '{"ok": 4}'], monkeypatch)
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 1}
+    # main was overloaded a moment ago -> the next call goes straight to the fallback model
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 2}
+    assert p.client.models.calls == ["main", "main", "lite", "lite"]
+    p.cool.clear()
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 3}
+    # main's daily quota is gone on this key -> not asked again
+    assert p.generate_json(task="observe", system="s", parts=["a"]) == {"ok": 4}
+    assert p.client.models.calls[4:] == ["main", "lite", "lite"]
