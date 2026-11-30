@@ -126,7 +126,9 @@ export default function Workspace({ vid }: { vid: string }) {
         )}
         {sop && (
           <div className="export">
-            <span className="small mute">Xuất:</span>
+            <a className="btn" href={`/api/videos/${vid}/export?fmt=full`}
+               title="Một file Markdown duy nhất: SOP kèm mốc thời gian từng bước, ảnh, quan sát 3 nguồn và lời thoại đầy đủ">Export</a>
+            <span className="small mute">Khác:</span>
             <a className="btn ghost" href={`/api/videos/${vid}/export?fmt=html`}>HTML</a>
             <a className="btn ghost" href={`/api/videos/${vid}/export?fmt=md`}>Markdown (.zip)</a>
             <a className="btn ghost" href={`/api/videos/${vid}/export?fmt=json`}>JSON</a>

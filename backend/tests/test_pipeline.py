@@ -90,6 +90,13 @@ def test_edit_and_export(client):
 
     html = c.get(f"/api/videos/{vid}/export?fmt=html")
     assert html.status_code == 200 and "data:image/jpeg;base64," in html.text and "đã hiệu đính" in html.text
+    full = c.get(f"/api/videos/{vid}/export?fmt=full")
+    assert full.status_code == 200 and "_SOP.md" in full.headers["content-disposition"]
+    t = full.text
+    assert "đã hiệu đính" in t and "![Bước 1" in t and "(data:image/jpeg;base64," in t
+    import re as _re
+    assert _re.search(r"### Bước 1 · \[\d\d:\d\d", t)  # every step carries its timestamp
+    assert "Phụ lục A" in t and "Phụ lục B" in t and _re.search(r"\*\*\[\d\d:\d\d – \d\d:\d\d\]\*\*", t)
     md = c.get(f"/api/videos/{vid}/export?fmt=md")
     assert md.headers["content-type"] == "application/zip"
     import io, zipfile

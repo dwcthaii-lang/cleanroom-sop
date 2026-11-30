@@ -325,12 +325,18 @@ def export_sop(vid: str, fmt: str = "html"):
     if fmt == "md":
         return Response(export.markdown_zip(sop, kf), media_type="application/zip",
                         headers=_disposition(f"{stem}_SOP_markdown.zip"))
+    if fmt == "full":
+        d = CACHE_DIR / vid
+        md = export.full_markdown(sop, kf, runner.read_json(d / "transcript.json", {"segments": []}),
+                                  runner.read_json(d / "keyframes.json", []), runner.read_json(d / "observations.json", []))
+        return Response(md.encode("utf-8"), media_type="text/markdown; charset=utf-8",
+                        headers=_disposition(f"{stem}_SOP.md"))
     if fmt == "html":
         return Response(export.to_html(sop, kf), media_type="text/html; charset=utf-8",
                         headers=_disposition(f"{stem}_SOP.html"))
     if fmt == "preview":
         return HTMLResponse(export.to_html(sop, kf))
-    raise HTTPException(400, "fmt phải là html | md | json | preview")
+    raise HTTPException(400, "fmt phải là full | html | md | json | preview")
 
 
 @app.get("/api/schema")

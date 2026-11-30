@@ -54,7 +54,20 @@ def _param(p: dict) -> str:
     return f"{p.get('name', '')}: {p.get('value', '')} {p.get('unit', '')}".strip()
 
 
-def to_markdown(sop: dict, image_prefix: str = "images/") -> str:
+def _one(x) -> str:
+    return " ".join(str(x or "").split())
+
+
+def _span(st: dict, next_start=None) -> str:
+    """'mm:ss – mm:ss'; without t_end the step runs until the next step starts."""
+    a, b = st.get("t_start"), st.get("t_end")
+    if b in (None, "") or float(b or 0) <= float(a or 0):
+        b = next_start
+    return f"{ts(a)} – {ts(b)}" if b is not None and float(b) > float(a or 0) else ts(a)
+
+
+def to_markdown(sop: dict, image_prefix: str = "images/", img_src=None, detail: bool = False) -> str:
+    """img_src(keyframe_id) -> url/data-uri overrides image_prefix. detail=True adds evidence + confidence."""
     g = sop.get("general", {})
     eq_en, eq_vi = _bi(g.get("equipment"))
     L = [f"# SOP: {eq_vi or eq_en or sop.get('video', {}).get('file', '')}", ""]
@@ -94,15 +107,21 @@ def to_markdown(sop: dict, image_prefix: str = "images/") -> str:
                      f"{cell(e.get('explain_vi'))}<br>*{cell(e.get('explain_en'))}* | {src or '[cần bổ sung]'} |")
         L.append("")
     sec_no = 3
+    flat = [st for sec in sop.get("sections") or [] for st in sec.get("steps") or []]
+    next_start = {id(st): (flat[i + 1].get("t_start") if i + 1 < len(flat) else sop.get("video", {}).get("duration_s"))
+                  for i, st in enumerate(flat)}
     for sec in sop.get("sections") or []:
         ten, tvi = _bi(sec.get("title"))
         L += [f"## {sec_no}. {tvi or KIND_LABEL.get(sec.get('kind'), sec.get('kind'))}" + (f" / {ten}" if ten else ""), ""]
         sec_no += 1
         for st in sec.get("steps") or []:
-            aen, avi = _bi(st.get("action"))
-            L += [f"### Bước {st.get('no')} · [{ts(st.get('t_start'))}]", "", f"**{avi}**  ", f"*{aen}*", ""]
+            aen, avi = (_one(x) for x in _bi(st.get("action")))
+            L += [f"### Bước {st.get('no')} · [{_span(st, next_start.get(id(st))) if detail else ts(st.get('t_start'))}]", "",
+                  f"**{avi}**  ", f"*{aen}*", ""]
             for kf in st.get("keyframes") or []:
-                L += [f"![Bước {st.get('no')} – {ts(st.get('t_start'))}]({image_prefix}{kf})", ""]
+                src = img_src(kf) if img_src else f"{image_prefix}{kf}"
+                if src:
+                    L += [f"![Bước {st.get('no')} – {ts(st.get('t_start'))}]({src})", ""]
             ch = st.get("checks") or {}
             rows = [("Màn hình", "; ".join(ch.get("screen_text") or [])),
                     ("Thông số", "; ".join(_param(p) for p in ch.get("parameters") or [])),
@@ -113,10 +132,54 @@ def to_markdown(sop: dict, image_prefix: str = "images/") -> str:
             for n in st.get("notes") or []:
                 icon, lab = NOTE_LABEL.get(n.get("type"), NOTE_LABEL["note"])
                 L.append(f"- {icon} **{lab}:** {n.get('vi', '')} — *{n.get('en', '')}*")
+            if detail:
+                ev = st.get("evidence") or {}
+                for k, lab in (("speech", "Lời nói"), ("screen", "Màn hình/đèn"), ("action", "Thao tác")):
+                    if ev.get(k):
+                        L.append(f"- 🔎 *{lab}:* {_one(ev[k])}")
+                if st.get("confidence"):
+                    L.append(f"- Độ tin cậy: {float(st['confidence']):.0%}" + (" · đã sửa tay" if st.get("edited") else ""))
             L.append("")
     oq = sop.get("open_questions") or []
     if oq:
         L += [f"## {sec_no}. Điểm cần xác nhận / Open questions", ""] + [f"- {q.get('vi', '')} — *{q.get('en', '')}*" for q in oq] + [""]
+    return "\n".join(L)
+
+
+def full_markdown(sop: dict, kf_dir: Path, transcript: dict | None = None,
+                  keyframes: list | None = None, observations: list | None = None, embed_images: bool = True) -> str:
+    """One self-contained .md: SOP with time range per step, evidence, images embedded as data URIs,
+    plus appendices: full transcript and per-keyframe 3-source observations, all with timestamps."""
+    cache: dict[str, str | None] = {}
+
+    def src(k: str):
+        if k not in cache:
+            data = _img_bytes(kf_dir / k, 960, 75) if embed_images else None
+            cache[k] = ("data:image/jpeg;base64," + base64.b64encode(data).decode()) if data else None
+        return cache[k]
+
+    L = [to_markdown(sop, img_src=src, detail=True).rstrip(), ""]
+    cell = lambda x: str(x or "").replace("|", "\\|").replace("\n", " ").strip()  # noqa: E731
+    obs = {o.get("id"): o for o in observations or [] if isinstance(o, dict)}
+    if keyframes:
+        L += ["## Phụ lục A. Khung hình & quan sát 3 nguồn / Keyframes & 3-source observations", "",
+              "| Thời điểm | Khung | Lý do chọn | Lời nói | Màn hình / đèn | Thao tác | Ghi chú |",
+              "|---|---|---|---|---|---|---|"]
+        for k in sorted(keyframes, key=lambda x: float(x.get("t") or 0)):
+            o = obs.get(k.get("id"), {})
+            screen = "; ".join([*(o.get("screen_text") or []),
+                                *(_param(p) for p in o.get("parameters") or [] if isinstance(p, dict)),
+                                *(_indicator(i) for i in o.get("indicators") or [] if isinstance(i, dict))])
+            note = "; ".join(x for x in (o.get("merged_note"), ("⚠️ " + o["conflict"]) if o.get("conflict") else "") if x)
+            L.append(f"| {ts(k.get('t'))} | {cell(k.get('id'))} | {cell(', '.join(k.get('reasons') or []))} | "
+                     f"{cell(o.get('speech'))} | {cell(screen)} | {cell(o.get('action'))} | {cell(note)} |")
+        L.append("")
+    segs = (transcript or {}).get("segments") or []
+    if segs:
+        lang = (transcript or {}).get("language") or ""
+        L += [f"## Phụ lục B. Lời thoại đầy đủ / Full transcript" + (f" ({lang})" if lang else ""), ""]
+        L += [f"- **[{ts(sg.get('start'))} – {ts(sg.get('end'))}]** {str(sg.get('text', '')).strip()}" for sg in segs]
+        L.append("")
     return "\n".join(L)
 
 

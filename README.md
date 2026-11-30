@@ -55,7 +55,7 @@ Lần đầu xử lý video, app tải mô hình nhận dạng giọng nói (`sm
 2. Mở video → **Xử lý video**. Thanh tiến độ cho biết đang ở bước nào; **Nhật ký** ghi chi tiết.
 3. Khi xong, tab **Các bước SOP** hiện bảng: bấm `▶ 00:12` để phát video đúng bước đó; danh sách bước bên trái tự tô sáng theo video đang phát.
 4. Sửa trực tiếp mọi ô chữ (tự lưu sau 0,7 s). Thêm/xoá/đổi thứ tự bước, thêm lưu ý, đổi ảnh: chọn một bước, sang tab **Khung hình**, bấm **Gán**.
-5. **Xuất**: `HTML` (1 file, ảnh nhúng sẵn, mở trên điện thoại/máy tính bảng hoặc in), `Markdown (.zip)` (`sop.md` + thư mục `images/`), `JSON`. **Xem / In** mở bản in ngay trong trình duyệt (Ctrl+P → Save as PDF).
+5. **Xuất**: nút **Export** tạo 1 file `.md` duy nhất chứa toàn bộ kết quả: SOP với mốc thời gian `[bắt đầu – kết thúc]` của từng bước, ảnh nhúng sẵn, bằng chứng 3 nguồn, phụ lục quan sát từng khung hình và lời thoại đầy đủ có timestamp (mở tốt bằng VS Code, Typora, Obsidian). Ngoài ra: `HTML` (1 file, ảnh nhúng sẵn, mở trên điện thoại/máy tính bảng hoặc in), `Markdown (.zip)` (`sop.md` + thư mục `images/`), `JSON`. **Xem / In** mở bản in ngay trong trình duyệt (Ctrl+P → Save as PDF).
 
 Bản AI tạo và bản bạn sửa lưu riêng. Chạy lại AI không ghi đè chỗ bạn sửa; **Khôi phục bản AI** đưa về bản gốc (bản sửa vẫn được giữ dự phòng).
 
