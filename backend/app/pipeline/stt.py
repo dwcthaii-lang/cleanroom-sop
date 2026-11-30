@@ -21,7 +21,8 @@ def _model(name: str):
 
     with _lock:
         if name not in _models:
-            threads = max(1, (os.cpu_count() or 4) - 2)
+            # leave half the cores free so the web UI and video playback stay responsive
+            threads = max(1, (os.cpu_count() or 4) // 2)
             _models[name] = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=threads)
         return _models[name]
 
