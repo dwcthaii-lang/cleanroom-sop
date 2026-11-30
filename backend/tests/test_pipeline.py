@@ -174,3 +174,42 @@ def test_backup_keys_settings(client):
     assert load_settings()["gemini_backup_keys"] == ["AIzaBACKUP1234"]
     r = c.put("/api/settings", json={"remove_backup_key": 0}).json()
     assert r["gemini_backup_keys"] == []
+
+
+def test_schema_accepts_sloppy_model_output():
+    from app.schema import normalize
+    raw = {"general": {"purpose": "To align the mask", "summary": "Quy trình căn chỉnh",
+                       "safety": {"ppe": ["Gloves"], "prerequisites": "Check power",
+                                  "mandatory_warnings": ["Beware of red gauges"]}},
+           "sections": [{"title": "Align", "steps": [
+               {"action": "Press LOAD", "notes": {"warning": {"en": "Announce", "vi": ""}},
+                "checks": {"screen_text": [{"en": "READY"}], "parameters": {"name": "vac", "value": 5}}},
+               {"action": {"en": "x", "vi": "y"}, "notes": {"warning": {"en": "", "vi": ""}}, "keyframes": "k1"}]}],
+           "open_questions": "what?"}
+    o = normalize(raw)
+    g = o["general"]
+    assert g["purpose"] == {"en": "To align the mask", "vi": ""}
+    assert g["summary"]["vi"] == "Quy trình căn chỉnh"
+    assert g["safety"]["prerequisites"][0]["en"] == "Check power"
+    assert g["safety"]["mandatory_warnings"][0]["en"] == "Beware of red gauges"
+    s0, s1 = o["sections"][0]["steps"]
+    assert s0["notes"] == [{"type": "warning", "en": "Announce", "vi": ""}]
+    assert s0["checks"]["screen_text"] == ["READY"] and s0["checks"]["parameters"][0]["value"] == "5"
+    assert s1["notes"] == [] and s1["keyframes"] == ["k1"]
+    assert o["open_questions"] == [{"en": "what?", "vi": ""}]
+
+
+def test_missing_language_is_filled():
+    from app.pipeline import synthesize
+
+    class P:
+        name = "fake"
+
+        def generate_json(self, *, task, system, parts, log=None, model=None):
+            if "translate" in system:
+                return {"items": [{"i": 0, "text": "Nhấn LOAD"}]}
+            return {"general": {}, "sections": [{"steps": [{"action": "Press LOAD", "t_start": 1}]}]}
+
+    sop = synthesize.synthesize(P(), {"id": "v", "name": "a.mp4"}, {"segments": []}, [], [],
+                                [{"id": "k1", "t": 1.0}], lambda m: None)
+    assert sop["sections"][0]["steps"][0]["action"] == {"en": "Press LOAD", "vi": "Nhấn LOAD"}

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 
-PROMPT_VERSION = "2026-11-30.1"
+PROMPT_VERSION = "2026-11-30.1"  # observe/zoom/terms prompts (bumping re-runs analysis)
+SYNTH_VERSION = "2026-11-30.2"   # synthesis prompt only
 
 OBSERVE_SYSTEM = """You analyse keyframes from a cleanroom / semiconductor equipment training video.
 For EACH keyframe you get: its timestamp, the instructor's speech around that moment, and why the
@@ -78,8 +79,19 @@ Requirements:
   units verbatim. Keep established English terms (from the glossary) with a Vietnamese gloss on
   first use. Do not invent numbers, limits or warnings that are not in the sources.
 - open_questions: things the operator should confirm with staff (unclear speech, unreadable values).
+Format rules (strict):
+- EVERY text field (purpose, summary, ppe items, prerequisites, titles, action, open_questions) is an
+  object {"en": "...", "vi": "..."}, never a plain string. Fill both languages.
+- notes and mandatory_warnings are LISTS of {"type": "warning", "en": "...", "vi": "..."}; use [] when none.
 Return ONLY JSON with keys: general, sections, open_questions."""
 
 
 def input_block(obj) -> str:
     return "INPUT_JSON:\n" + json.dumps(obj, ensure_ascii=False, indent=1)
+
+
+TRANSLATE_SYSTEM = """You translate short lines of a cleanroom / semiconductor equipment SOP.
+Each item has "text" and "to" ("vi" = into Vietnamese, "en" = into English).
+Keep equipment names, button labels, error codes, units and numbers exactly as written
+(in Vietnamese you may add the English term in parentheses). Natural technical wording, imperative mood for steps.
+Return JSON only: {"items": [{"i": <same i>, "text": "<translation>"}]}"""

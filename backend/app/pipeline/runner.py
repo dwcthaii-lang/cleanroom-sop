@@ -83,7 +83,7 @@ def stage_keys(vid: str, s: dict) -> dict:
     k["keyframes"] = _h(k["candidates"], CODE_VERSION["keyframes"])
     k["analyze"] = _h(k["keyframes"], s["provider"], s["analysis_model"], s["zoom_pass"], prompts.PROMPT_VERSION)
     k["terms"] = _h(k["analyze"], s["web_search"], s["max_terms"])
-    k["synthesis"] = _h(k["terms"], s["synthesis_model"], prompts.PROMPT_VERSION)
+    k["synthesis"] = _h(k["terms"], s["synthesis_model"], prompts.SYNTH_VERSION)
     return k
 
 

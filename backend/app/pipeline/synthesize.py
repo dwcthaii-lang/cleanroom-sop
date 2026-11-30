@@ -31,7 +31,8 @@ def synthesize(provider, video: dict, transcript: dict, observations: list[dict]
     times = sorted((k["t"], k["id"]) for k in keyframes)
     for sec in raw.get("sections", []) or []:
         for st in sec.get("steps", []) or []:
-            ids = [i for i in (st.get("keyframes") or []) if i in valid_ids]
+            kf = st.get("keyframes") or []
+            ids = [i for i in ([kf] if isinstance(kf, str) else kf) if isinstance(i, str) and i in valid_ids]
             if not ids and times:  # fall back to the keyframe nearest to the step start
                 t = float(st.get("t_start") or 0)
                 ids = [min(times, key=lambda x: abs(x[0] - t))[1]]
@@ -39,6 +40,51 @@ def synthesize(provider, video: dict, transcript: dict, observations: list[dict]
     raw["glossary"] = glossary
     raw["video"] = {"id": video["id"], "file": video["name"], "duration_s": video.get("duration") or 0,
                     "language": transcript.get("language", "")}
-    raw["generated_by"] = f"{provider.name} / prompts {prompts.PROMPT_VERSION}"
+    raw["generated_by"] = f"{provider.name} / prompts {prompts.SYNTH_VERSION}"
     raw["generated_at"] = dt.datetime.now().isoformat(timespec="seconds")
-    return schema.normalize(raw)
+    sop = schema.normalize(raw)
+    _fill_missing_language(provider, sop, log)
+    return sop
+
+
+def _bi_fields(node, out: list):
+    """Every {en, vi} pair in the SOP (glossary excluded: it has its own fields)."""
+    if isinstance(node, dict):
+        if "en" in node and "vi" in node and isinstance(node["en"], str) and isinstance(node["vi"], str):
+            out.append(node)
+        for k, v in node.items():
+            if k != "glossary":
+                _bi_fields(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _bi_fields(v, out)
+    return out
+
+
+def _fill_missing_language(provider, sop: dict, log: Callable[[str], None]) -> None:
+    """Some models (esp. the light fallback) answer with plain strings instead of {en, vi}.
+    One extra request translates the missing side; if it fails the SOP is kept as is."""
+    todo = [b for b in _bi_fields(sop, []) if bool(b["en"].strip()) != bool(b["vi"].strip())]
+    if not todo:
+        return
+    log(f"Bổ sung bản dịch còn thiếu cho {len(todo)} mục...")
+    items = [{"i": n, "text": b["en"] or b["vi"], "to": "vi" if b["en"] else "en"} for n, b in enumerate(todo)]
+    try:
+        for start in range(0, len(items), 120):
+            chunk = items[start:start + 120]
+            res = provider.generate_json(task="synthesis", system=prompts.TRANSLATE_SYSTEM,
+                                         parts=[prompts.input_block({"items": chunk})], log=log)
+            rows = res.get("items", res) if isinstance(res, dict) else res
+            for r in rows or []:
+                if not isinstance(r, dict):
+                    continue
+                try:
+                    n = int(r.get("i"))
+                except (TypeError, ValueError):
+                    continue
+                txt = str(r.get("text") or r.get("translation") or "").strip()
+                if 0 <= n < len(todo) and txt:
+                    b = todo[n]
+                    b["vi" if b["en"] else "en"] = txt
+    except Exception as e:  # noqa: BLE001  translation is a nice-to-have
+        log(f"Không bổ sung được bản dịch ({str(e)[:200]}). Bạn có thể sửa trực tiếp trong bảng.")

@@ -3,18 +3,82 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 SCHEMA_VERSION = "1.0"
+
+
+_VI = re.compile(r"[ăâđêôơưĂÂĐÊÔƠƯàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]")
+NOTE_TYPES = ("warning", "caution", "tip", "common_error", "note")
+
+
+def _text_to_bi(v: str) -> dict:
+    """A bare string where {en, vi} was expected: put it on the side its language belongs to."""
+    return {"en": "", "vi": v} if _VI.search(v) else {"en": v, "vi": ""}
+
+
+def _as_list(v):
+    """Models sometimes return one object, a string, null or {key: item} where a list is expected."""
+    if v is None or v == "":
+        return []
+    if isinstance(v, (list, tuple)):
+        return list(v)
+    if isinstance(v, dict):
+        # {"warning": {...}, "tip": {...}} -> [{"type": "warning", ...}, ...]
+        if v and all(k in NOTE_TYPES for k in v):
+            out = []
+            for k, item in v.items():
+                for one in _as_list(item):
+                    one = _text_to_bi(one) if isinstance(one, str) else dict(one or {})
+                    if one.get("en") or one.get("vi"):
+                        out.append({"type": k, **one})
+            return out
+        return [v]
+    return [v]
 
 
 class _M(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _lenient(cls, data):
+        if isinstance(data, dict):
+            data = dict(data)
+            for name, f in cls.model_fields.items():
+                ann = str(f.annotation)
+                if name in data and ann.startswith("list["):
+                    items = _as_list(data[name])
+                    if ann == "list[str]":
+                        items = [x if isinstance(x, str) else
+                                 " / ".join(str(y) for y in x.values() if y) if isinstance(x, dict) else str(x)
+                                 for x in items if x is not None]
+                    elif ann == "list[float]":
+                        items = [x for x in items if isinstance(x, (int, float)) or
+                                 (isinstance(x, str) and re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", x))]
+                    data[name] = items
+        return data
+
 
 class Bi(_M):
     en: str = ""
     vi: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_str(cls, data):
+        if data is None:
+            return {}
+        if isinstance(data, (str, int, float)):
+            return _text_to_bi(str(data))
+        return data
+
+    @field_validator("en", "vi", mode="before")
+    @classmethod
+    def _s(cls, v):
+        return "" if v is None else str(v)
 
 
 class Source(_M):
@@ -52,6 +116,20 @@ class Note(_M):
     type: str = "note"
     en: str = ""
     vi: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_str(cls, data):
+        if isinstance(data, str):
+            return _text_to_bi(data)
+        if isinstance(data, dict) and "en" not in data and "vi" not in data:
+            # {"text": ...} or {"warning": "..."}
+            for k, v in data.items():
+                if k in NOTE_TYPES:
+                    return {"type": k, **(_text_to_bi(v) if isinstance(v, str) else dict(v or {}))}
+            txt = data.get("text") or data.get("content") or ""
+            return {"type": data.get("type", "note"), **_text_to_bi(str(txt))}
+        return data
 
 
 class Evidence(_M):
